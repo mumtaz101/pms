@@ -1,0 +1,45 @@
+# Hotel PMS - Reservations + Availability
+# Run:  cp .env.example .env   (then change the passwords)
+#       docker compose up -d --build
+# Open: http://<server-ip>:3000
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pms
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-pms}
+      POSTGRES_DB: pms
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pms"]
+      interval: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://pms:${DB_PASSWORD:-pms}@db:5432/pms
+      JWT_SECRET: ${JWT_SECRET:-change-me-please}
+      SEED: ${SEED:-true}
+      CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:3000}
+    # API is reached through the frontend (/api); uncomment to expose it directly
+    # ports: ["4000:4000"]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        API_URL: http://backend:4000
+    restart: unless-stopped
+    depends_on: [backend]
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  pgdata:
