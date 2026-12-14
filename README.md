@@ -85,3 +85,9 @@ npm run seed -- --reset                          # (in backend, after build) wip
 - Rate restrictions per rate plan (now they are per room type), and occupancy-based pricing beyond the extra-adult charge.
 - HTTPS: put Nginx or Caddy in front of port 3000 on the VPS.
 - Automated tests are only the API smoke script. There are no unit or UI tests yet.
+
+## Screenshots
+
+![Availability](docs/availability.png)
+![Tape chart](docs/tape-chart.png)
+![New booking](docs/new-booking.png)
