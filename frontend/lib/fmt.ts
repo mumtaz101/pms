@@ -20,3 +20,11 @@ export const STATUS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: 'Cancelled', cls: 'cx' },
   no_show: { label: 'No-show', cls: 'cx' },
 };
+
+/** Amount with 2 decimals only when it has paise: 1,250 / 1,250.40. Negative shown with a minus sign. */
+export const amt = (n: number | null | undefined) => {
+  if (n === null || n === undefined) return '–';
+  const v = Math.round(n * 100) / 100;
+  const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  return (v < 0 ? '−' : '') + s;
+};
