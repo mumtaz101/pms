@@ -174,7 +174,8 @@ public static class Seed
                             {
                                 if (!busy.TryGetValue(r.id, out var bl)) busy[r.id] = bl = [];
                                 bl.Add((day, dep));
-                                var status = Dates.Le(dep, bd) ? "checked_out" : Dates.Le(day, bd) ? "in_house" : Rnd() < 0.12 ? "tentative" : "confirmed";
+                                // Leaving today = still in house (to check out); arriving today = confirmed (to check in).
+                                var status = Dates.Lt(dep, bd) ? "checked_out" : Dates.Lt(day, bd) ? "in_house" : Rnd() < 0.12 ? "tentative" : "confirmed";
                                 var source = Pick(Sources);
                                 var plan = source == "Company" ? "CORP" : Pick(["BAR", "BB", "BAR", "NRF"]);
                                 var adults = 1 + (int)Math.Floor(Rnd() * 2);

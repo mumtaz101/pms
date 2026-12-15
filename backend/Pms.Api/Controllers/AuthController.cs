@@ -22,6 +22,19 @@ public class AuthController(Db.Db db, Jwt jwt) : PmsController
     [HttpGet("me")]
     public Task<object> Me() => Profile(CurrentUser);
 
+    /// <summary>Set or change your own PIN (4–6 digits). Needs your password. Managers use it to approve reversals.</summary>
+    [HttpPost("pin")]
+    public async Task<IActionResult> SetPin([FromBody] JsonObject? b)
+    {
+        var u = await db.One("SELECT password_hash FROM users WHERE id = @id", new { id = CurrentUser.Id });
+        if (u is null || !SafeVerify(b.Str("password") ?? "", u.Str("password_hash"))) throw ApiException.BadRequest("Password is wrong");
+        var pin = (b.Str("pin") ?? "").Trim();
+        if (pin.Length is < 4 or > 6 || !pin.All(char.IsAsciiDigit)) throw ApiException.BadRequest("PIN must be 4 to 6 digits");
+        await db.Exec("UPDATE users SET pin_hash = @h WHERE id = @id", new { id = CurrentUser.Id, h = BCrypt.Net.BCrypt.HashPassword(pin, 10) });
+        await db.Exec("INSERT INTO audit_log (user_id, entity, entity_id, action) VALUES (@id, 'user', @id, 'pin_set')", new { id = CurrentUser.Id });
+        return Created201(new { ok = true });
+    }
+
     static bool SafeVerify(string password, string hash)
     {
         try { return BCrypt.Net.BCrypt.Verify(password, hash); } catch { return false; }
@@ -43,7 +56,8 @@ public class AuthController(Db.Db db, Jwt jwt) : PmsController
                     FROM user_properties up JOIN properties p ON p.id = up.property_id
                    WHERE up.user_id = @id ORDER BY p.id", new { id = u.Id });
         }
-        return new { id = u.Id, email = u.Email, name = u.Name, is_admin = u.IsAdmin, properties };
+        var hasPin = (await db.One("SELECT CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS p FROM users WHERE id = @id", new { id = u.Id }))?.Int("p") == 1;
+        return new { id = u.Id, email = u.Email, name = u.Name, is_admin = u.IsAdmin, has_pin = hasPin, properties };
     }
 }
 

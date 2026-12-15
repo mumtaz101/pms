@@ -221,3 +221,115 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'audit_entity')
   CREATE INDEX audit_entity ON dbo.audit_log (entity, entity_id);
 GO
+
+-- ===================== Module 2: Front Desk (check-in / check-out) and Folio =====================
+
+IF COL_LENGTH('dbo.properties', 'next_folio_no') IS NULL
+  ALTER TABLE dbo.properties ADD next_folio_no INT NOT NULL CONSTRAINT df_properties_next_folio_no DEFAULT 1001;
+GO
+-- Manager / user PIN (bcrypt). A reversal needs the PIN of a user who has folio.reverse on the property.
+IF COL_LENGTH('dbo.users', 'pin_hash') IS NULL
+  ALTER TABLE dbo.users ADD pin_hash NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH('dbo.reservations', 'checked_in_at') IS NULL
+  ALTER TABLE dbo.reservations ADD checked_in_at DATETIME2 NULL, checked_out_at DATETIME2 NULL;
+GO
+
+-- One-time data steps (rights for new modules, demo PINs, ...). name = step name.
+IF OBJECT_ID('dbo.migrations') IS NULL
+CREATE TABLE dbo.migrations (
+  name             NVARCHAR(100) NOT NULL PRIMARY KEY,
+  at               DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+-- Charge code master. grp: room | fb | ev | tax | svc | oth | pay. kind: charge | payment | reversal.
+-- taxes = comma list of tax codes added on posting (303 = service charge, on net; the other taxes on net + service charge).
+-- rate = percent, only for tax / service charge codes (16 = 16%). reversal_code = code that reverses it (199, 299, ... 999).
+IF OBJECT_ID('dbo.charge_codes') IS NULL
+CREATE TABLE dbo.charge_codes (
+  property_id      INT NOT NULL REFERENCES dbo.properties(id) ON DELETE CASCADE,
+  code             NVARCHAR(4)   NOT NULL,
+  name             NVARCHAR(200) NOT NULL,
+  grp              NVARCHAR(10)  NOT NULL,
+  kind             NVARCHAR(10)  NOT NULL CHECK (kind IN ('charge', 'payment', 'reversal')),
+  taxes            NVARCHAR(100) NOT NULL DEFAULT '',
+  rate             DECIMAL(6,2)  NOT NULL DEFAULT 0,
+  outlet_required  BIT NOT NULL DEFAULT 0,
+  reversal_code    NVARCHAR(4)   NULL,
+  gl               NVARCHAR(20)  NOT NULL DEFAULT '',
+  active           BIT NOT NULL DEFAULT 1,
+  PRIMARY KEY (property_id, code)
+);
+GO
+
+-- Sales outlets (restaurants, coffee shop, room service, banquet). F&B codes need one when posting.
+IF OBJECT_ID('dbo.outlets') IS NULL
+CREATE TABLE dbo.outlets (
+  id               INT IDENTITY(1,1) PRIMARY KEY,
+  property_id      INT NOT NULL REFERENCES dbo.properties(id) ON DELETE CASCADE,
+  name             NVARCHAR(100) NOT NULL,
+  active           BIT NOT NULL DEFAULT 1,
+  CONSTRAINT uq_outlets UNIQUE (property_id, name)
+);
+GO
+
+-- A folio = an account that charges and payments post to.
+-- kind guest = one per reservation; kind house = non-guest account (walk-in sales, event deposit, ...).
+IF OBJECT_ID('dbo.folios') IS NULL
+CREATE TABLE dbo.folios (
+  id               INT IDENTITY(1,1) PRIMARY KEY,
+  property_id      INT NOT NULL REFERENCES dbo.properties(id) ON DELETE CASCADE,
+  folio_no         NVARCHAR(30)  NOT NULL,
+  kind             NVARCHAR(10)  NOT NULL CHECK (kind IN ('guest', 'house')),
+  reservation_id   INT NULL REFERENCES dbo.reservations(id),
+  name             NVARCHAR(200) NOT NULL,
+  status           NVARCHAR(10)  NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  created_by       INT NULL REFERENCES dbo.users(id),
+  created_at       DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+  closed_at        DATETIME2 NULL,
+  CONSTRAINT uq_folios UNIQUE (property_id, folio_no)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'folios_reservation')
+  CREATE UNIQUE INDEX folios_reservation ON dbo.folios (reservation_id) WHERE reservation_id IS NOT NULL;
+GO
+
+-- Folio lines. Charges are debit (left), payments are credit (right). Lines are never deleted or edited:
+-- a reversal is a new minus line. line_type:
+--   charge (main charge) | disc (907 discount on a charge) | sc (service charge) | tax |
+--   payment | rev (reversal of a charge) | rev_child (its tax / SC / discount part) | refund (999 reversal of a payment)
+-- parent_id = main line of the same posting. reverses_id = line that a rev / refund reverses.
+-- reversed = amount of this main charge / payment that has been reversed so far.
+IF OBJECT_ID('dbo.folio_lines') IS NULL
+CREATE TABLE dbo.folio_lines (
+  id               INT IDENTITY(1,1) PRIMARY KEY,
+  property_id      INT NOT NULL REFERENCES dbo.properties(id),
+  folio_id         INT NOT NULL REFERENCES dbo.folios(id) ON DELETE CASCADE,
+  business_date    DATE NOT NULL,
+  code             NVARCHAR(4)   NOT NULL,
+  description      NVARCHAR(300) NOT NULL,
+  grp              NVARCHAR(10)  NOT NULL,
+  line_type        NVARCHAR(10)  NOT NULL,
+  debit            DECIMAL(14,2) NOT NULL DEFAULT 0,
+  credit           DECIMAL(14,2) NOT NULL DEFAULT 0,
+  gl               NVARCHAR(20)  NOT NULL DEFAULT '',
+  parent_id        INT NULL,
+  reverses_id      INT NULL,
+  reversed         DECIMAL(14,2) NOT NULL DEFAULT 0,
+  outlet           NVARCHAR(100) NULL,
+  remark           NVARCHAR(400) NULL,
+  reason           NVARCHAR(100) NULL,
+  room_night       DATE NULL,
+  reservation_room_id INT NULL,
+  user_id          INT NULL REFERENCES dbo.users(id),
+  approved_by      INT NULL REFERENCES dbo.users(id),
+  created_at       DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'folio_lines_folio')
+  CREATE INDEX folio_lines_folio ON dbo.folio_lines (folio_id, id);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'folio_lines_night')
+  CREATE INDEX folio_lines_night ON dbo.folio_lines (reservation_room_id, room_night) WHERE room_night IS NOT NULL;
+GO

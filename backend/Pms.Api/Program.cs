@@ -14,6 +14,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<Jwt>();
 builder.Services.AddScoped<ReservationsService>();
+builder.Services.AddScoped<FolioService>();
+builder.Services.AddScoped<FrontDeskService>();
 builder.Services.AddScoped<AuthFilter>();
 builder.Services
     .AddControllers(o =>
