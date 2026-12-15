@@ -31,7 +31,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const can = (perm: string) => !!property?.permissions.includes(perm);
   const logout = () => { setToken(null); location.href = '/login'; };
 
-  if (!me) return <div className="center muted">Loading…</div>;
-  if (!property) return <div className="center">No property is given to your user. Ask an admin.</div>;
+  if (!me) return <div className="flex-1 flex items-center justify-center text-xs text-slate-500">Loading…</div>;
+  if (!property) return <div className="flex-1 flex items-center justify-center text-xs text-slate-600">No property is given to your user. Ask an admin.</div>;
   return <Ctx.Provider value={{ me, property, pid, setPid, can, reload, logout }}>{children}</Ctx.Provider>;
 }

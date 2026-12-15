@@ -76,7 +76,7 @@ Without Visual Studio (any OS with the .NET 10 SDK): `dotnet run --project backe
 
 **Availability.** Per room type and night: active rooms − out of order − booked (tentative, confirmed, in house, checked out). Overbooking shows red with a negative number.
 
-**Rates.** Each rate plan has a base weekday price and weekend price (Fri and Sat nights) per room type, plus an extra-adult charge above 2 adults. A date-wise override (set on the Availability screen) wins over the base price. Prices are locked night by night on the booking.
+**Rates.** Each rate plan has a base weekday price and weekend price (Fri and Sat nights) per room type, plus an extra-adult charge above 2 adults. A date-wise override (set on the Rates & Restrictions screen) wins over the base price. Prices are locked night by night on the booking.
 
 **Restrictions** per room type and date: stop-sell, closed to arrival (CTA), closed to departure (CTD), and minimum stay (checked on the arrival date). Breaking a restriction or overbooking needs the `reservations.override` right (Duty Manager and Admin). Then the user ticks "Override" and it is written to the history.
 
@@ -88,17 +88,22 @@ Without Visual Studio (any OS with the .NET 10 SDK): `dotnet run --project backe
 
 ## Screens
 
-- **Availability & rates**: room type × date heat-map (7/14/30 days), rates of the selected plan, SS/CTA/CTD/min-stay badges, totals, occupancy, arrivals/departures, revenue. Drag over cells to quote a stay, then book it or change rates and restrictions. **Rooms (tape chart)** shows bookings as bars per room. Click a bar to see it or move the room. Select free nights to book that room or put it out of order.
-- **New booking**: guest & channel, one or more rooms (type, plan, dates, adults/children, room number), live quote with nights, SC and tax, and warnings.
-- **Reservation list**: tabs for arrivals today, in house, future, tentative, cancelled and all, plus search.
-- **Reservation**: the same form for changes, plus cancel/no-show and history.
-- **Property setup**: property (tax, service charge, business date), room types, rooms, rate plans with prices.
+The look follows the "Enterprise PMS" mockup: navy header (property switch, quick find, SQL Server status, business date, + New Booking) and a white module tab bar. Tabs a user has no right for are greyed out.
+
+- **Dashboard**: occupancy, in-house, arrivals and departures due, ADR, RevPAR, housekeeping readiness, room category inventory with BAR tariff, arrivals due today and in-house guests.
+- **Tape Chart**: 10-day room matrix with category cards. Click a bar to open the reservation, click a free cell to book that room. **Rates & Restrictions** opens the full grid (7/14/30 days, rates per plan, SS/CTA/CTD/min stay, room moves, out of order).
+- **New Booking** (2-step dialog, from anywhere): guest, status, VIP, CNIC/passport, mobile, company, one or more rooms with dates, category and room number; then rate plan, source, pax, email, notes and the live estimate (room, SC, tax, total) with restriction warnings.
+- **Reservations & Files**: KPI strip, status filters, search (conf #, guest, CNIC, phone, company), cards or table view, Confirm / Slip / Edit / Cancel.
+- **Guest profile**: guest and stay details, rooms with night-by-night tariff, totals, history, confirmation slip print, cancel / no-show.
+- **In-House Guests** and **Housekeeping** (HK status per room, "Mark all dirty clean").
+- **Master Data & Setup**: hotel profile (name, city, service charge, tax, business date), room categories, rooms, rate plans & tariffs, SQL Server link status.
+- **Group Reservations**, **Folio & Cashiering**, **Reports & Night Audit**: placeholders, they come with the next modules.
 
 ## Not done yet (next steps)
 
 - User management screen (add users, tick rights per option). For now users and rights come from the seed or SQL.
 - Check-in / check-out, folio, payments and deposits (Front Desk module). The `in_house` / `checked_out` statuses exist but are only set by demo data.
-- Night audit (rolling the business date). For now the business date is changed in Setup.
+- Night audit (rolling the business date). For now the business date is changed in Master Data.
 - Group blocks / allotments, waitlist, guest profiles, company accounts, blacklist, ID scan, GRC and print templates from the mockup.
 - Channel manager / OTA connection and the booking engine.
 - Rate restrictions per rate plan (now they are per room type), and occupancy-based pricing beyond the extra-adult charge.
@@ -107,6 +112,8 @@ Without Visual Studio (any OS with the .NET 10 SDK): `dotnet run --project backe
 
 ## Screenshots
 
-![Availability](docs/availability.png)
+![Dashboard](docs/dashboard.png)
 ![Tape chart](docs/tape-chart.png)
+![Reservations](docs/reservations.png)
 ![New booking](docs/new-booking.png)
+![Rates & Restrictions](docs/availability.png)
