@@ -38,7 +38,9 @@ public class SetupController(Db.Db db) : PmsController
         if (!CurrentUser.IsAdmin) throw ApiException.Forbidden("Only an admin can add a property");
         var bd = b.Str("business_date") ?? Dates.Today();
         if (!Dates.IsIso(bd)) throw ApiException.BadRequest("business_date must be YYYY-MM-DD");
-        return Created201(await db.One(
+        return Created201(await db.InTx(async c =>
+        {
+            var p = (await c.One(
             @"INSERT INTO properties (code, name, city, currency, tax_rate, service_rate, business_date)
               OUTPUT INSERTED.* VALUES (@code, @name, @city, @currency, @tax, @sc, @bd)",
             new
@@ -46,7 +48,10 @@ public class SetupController(Db.Db db) : PmsController
                 code = b.Required("code", "Code").ToUpperInvariant(), name = b.Required("name", "Name"), city = b.StrOrNull("city"),
                 currency = b.StrOrNull("currency") ?? "PKR", tax = Rate(b, "tax_rate", "Tax rate", 0.16m),
                 sc = Rate(b, "service_rate", "Service charge", 0.10m), bd,
-            }));
+            }))!;
+            await Pms.Api.Domain.FolioSetup.SeedProperty(c, p.Int("id"));
+            return p;
+        }));
     }
 
     [HttpGet("p/{pid:int}"), Perm("setup.view")]

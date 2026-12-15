@@ -24,7 +24,21 @@ public static class Permissions
         ["reservations.override"] = "Book over restrictions or overbook (manager)",
         ["setup.view"] = "See property setup",
         ["setup.edit"] = "Change property, room types, rooms, rate plans and prices",
+        ["frontdesk.view"] = "See front desk lists (arrivals, in-house, departures)",
+        ["frontdesk.checkin"] = "Check guests in",
+        ["frontdesk.checkout"] = "Check guests out",
+        ["rooms.hk"] = "Change housekeeping status (clean / dirty / inspected)",
+        ["folio.view"] = "See guest folios and house accounts",
+        ["folio.post"] = "Post charges and payments",
+        ["folio.reverse"] = "Approve reversals and refunds with manager PIN",
+        ["folio.house"] = "Open and close house accounts",
+        ["chargecodes.edit"] = "Change charge codes and outlets",
+        ["nightaudit.run"] = "Run night audit (post room charges, roll business date)",
     };
+
+    /// <summary>Rights added with module 2. Existing users get the ones their role preset has (one-time step at start).</summary>
+    public static readonly string[] Module2 = ["frontdesk.view", "frontdesk.checkin", "frontdesk.checkout", "rooms.hk", "folio.view",
+        "folio.post", "folio.reverse", "folio.house", "chargecodes.edit", "nightaudit.run"];
 
     public static readonly string[] Keys = [.. All.Keys];
 
@@ -32,10 +46,11 @@ public static class Permissions
     public static readonly Dictionary<string, string[]> RolePresets = new()
     {
         ["admin"] = Keys,
-        ["duty_manager"] = [.. Keys.Where(p => p != "setup.edit")],
+        ["duty_manager"] = [.. Keys.Where(p => p is not ("setup.edit" or "chargecodes.edit"))],
         ["reservations"] = ["availability.view", "availability.edit", "reservations.view", "reservations.create",
-            "reservations.modify", "reservations.cancel", "setup.view"],
-        ["front_office"] = ["availability.view", "reservations.view", "reservations.create", "reservations.modify", "setup.view"],
+            "reservations.modify", "reservations.cancel", "setup.view", "frontdesk.view", "folio.view"],
+        ["front_office"] = ["availability.view", "reservations.view", "reservations.create", "reservations.modify", "setup.view",
+            "frontdesk.view", "frontdesk.checkin", "frontdesk.checkout", "rooms.hk", "folio.view", "folio.post", "folio.house"],
     };
 }
 

@@ -5,8 +5,8 @@ import { api, setToken } from '@/lib/api';
 const DEMO = [
   ['admin@demohotel.pk', 'Admin (all rights, both hotels)'],
   ['bilal@demohotel.pk', 'Reservations (both hotels)'],
-  ['sara@demohotel.pk', 'Front Office (Lahore only)'],
-  ['manager@demohotel.pk', 'Duty Manager (can override)'],
+  ['sara@demohotel.pk', 'Front Office: check-in/out, folio (Lahore only)'],
+  ['manager@demohotel.pk', 'Duty Manager: override, reversals PIN 1234, night audit'],
 ];
 
 export default function Login() {
@@ -18,7 +18,7 @@ export default function Login() {
     e.preventDefault(); setBusy(true); setErr('');
     try {
       const r = await api<{ token: string }>('/auth/login', { method: 'POST', body: { email, password } });
-      setToken(r.token); localStorage.removeItem('pms_pid'); location.href = '/availability';
+      setToken(r.token); localStorage.removeItem('pms_pid'); location.href = '/frontdesk';
     } catch (x: any) { setErr(x.message); setBusy(false); }
   };
   return (

@@ -8,7 +8,7 @@ public static partial class DbInit
 {
     [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)] private static partial Regex GoRe();
 
-    const string Tables = "audit_log, reservation_nights, reservation_rooms, reservations, room_blocks, restrictions, " +
+    const string Tables = "folio_lines, folios, outlets, charge_codes, migrations, audit_log, reservation_nights, reservation_rooms, reservations, room_blocks, restrictions, " +
                           "daily_rates, rate_plan_prices, rate_plans, rooms, room_types, user_properties, users, properties";
 
     public static async Task Run(Db db, IConfiguration cfg, ILogger log, bool reset = false)
@@ -51,5 +51,6 @@ public static partial class DbInit
 
         if (reset || !string.Equals(cfg["SEED"], "false", StringComparison.OrdinalIgnoreCase))
             await Seed.IfEmpty(db, log, cfg["SEED_BUSINESS_DATE"]);
+        await Pms.Api.Domain.FolioSetup.Ensure(db, log);
     }
 }

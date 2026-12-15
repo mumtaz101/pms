@@ -1,6 +1,9 @@
-# Demo Hotel PMS: Reservations + Availability (module 1)
+# Demo Hotel PMS
 
-The first working module of the hotel PMS. It covers sign-in with per-property rights, property setup (room types, rooms, rate plans and prices), the availability grid with rates and restrictions, the room tape chart, and reservations (quote, create, modify, cancel).
+A multi-property hotel PMS. Working modules:
+
+1. **Reservations + Availability**: sign-in with per-property rights, property setup (room types, rooms, rate plans and prices), the availability grid with rates and restrictions, the room tape chart, and reservations (quote, create, modify, cancel).
+2. **Front Desk + Folio**: Arrivals / In-house / Departures / All reservations, check-in (room checks, advance deposit), check-out (balance must be zero, early check-out), guest folios with charge codes 101–912, reversals (199 … 999) with manager PIN, house accounts, charge code master + outlets, and the night audit (room charges + business date roll).
 
 | Part | Tech | Folder |
 |---|---|---|
@@ -26,10 +29,12 @@ Demo users (password `demo123`):
 
 | Email | Role | Can do |
 |---|---|---|
-| admin@demohotel.pk | Admin | Everything, both hotels |
-| bilal@demohotel.pk | Reservations | Book, modify, cancel, change rates/restrictions, both hotels |
-| manager@demohotel.pk | Duty Manager | All of the above + override restrictions/overbook + out of order |
-| sara@demohotel.pk | Front Office | View, book and modify. No cancel, no rates. **Lahore only** |
+| admin@demohotel.pk | Admin | Everything, both hotels. Manager PIN `1234` |
+| bilal@demohotel.pk | Reservations | Book, modify, cancel, change rates/restrictions, both hotels. Sees front desk and folios, cannot post |
+| manager@demohotel.pk | Duty Manager | All of the above + override, out of order, approve reversals (PIN `1234`), night audit |
+| sara@demohotel.pk | Front Office | Book and modify, check-in / check-out, post charges and payments, house accounts. No cancel, no rates. **Lahore only** |
+
+Each user can change their own PIN with **My PIN** in the top bar (needs their password).
 
 For a live hotel set `SEED=false` in `.env` **before the first start** (or delete the demo users), and change the passwords.
 
@@ -48,7 +53,7 @@ Needs **Visual Studio 2026** (Community is fine) with the **ASP.NET and web deve
 1. Open `backend/Pms.sln` in Visual Studio.
 2. Press **F5** (profile `Pms.Api`). The API starts on **http://localhost:4000**, creates the database `pms` in LocalDB, creates the tables and loads demo data. The browser opens `/api/health` and shows `{"ok":true}`.
 3. In a terminal: `cd frontend`, then `npm install` and `npm run dev`. Open **http://localhost:3000** and sign in as `admin@demohotel.pk` / `demo123`.
-4. Check the API: `node backend/scripts/smoke.mjs` (20 end-to-end checks; the API must be running).
+4. Check the API: `node backend/scripts/smoke.mjs` (56 end-to-end checks; the API must be running). `SMOKE_AUDIT=1` adds a 57th check that runs a real night audit on the 2nd hotel, which moves its business date one day forward.
 
 The connection string is in `backend/Pms.Api/appsettings.json` (`ConnectionStrings:Pms`). The default is LocalDB:
 
@@ -97,8 +102,8 @@ Without Visual Studio (any OS with the .NET 10 SDK): `dotnet run --project backe
 ## Not done yet (next steps)
 
 - User management screen (add users, tick rights per option). For now users and rights come from the seed or SQL.
-- Check-in / check-out, folio, payments and deposits (Front Desk module). The `in_house` / `checked_out` statuses exist but are only set by demo data.
-- Night audit (rolling the business date). For now the business date is changed in Setup.
+- Folio windows A/B split, folio transfer (deposit account → guest folio), room move during the stay, printable invoice / GRC templates, city ledger (AR) and GL export.
+- Housekeeping module (room board for HK staff). For now front office marks rooms clean on the Front Desk card.
 - Group blocks / allotments, waitlist, guest profiles, company accounts, blacklist, ID scan, GRC and print templates from the mockup.
 - Channel manager / OTA connection and the booking engine.
 - Rate restrictions per rate plan (now they are per room type), and occupancy-based pricing beyond the extra-adult charge.
@@ -110,3 +115,24 @@ Without Visual Studio (any OS with the .NET 10 SDK): `dotnet run --project backe
 ![Availability](docs/availability.png)
 ![Tape chart](docs/tape-chart.png)
 ![New booking](docs/new-booking.png)
+
+
+## Front Desk + Folio (module 2)
+
+**Front Desk** (`/frontdesk`). Tabs: Arrivals (arrival = business date), In-house, Departures (due today), All reservations. Click a row: the guest card (Stay / Rate / Billing / Contact + estimate and balance) stays on top with the actions.
+
+- **Check-in**: arrival must be the business date, every room assigned and not occupied by a guest who has not left. A dirty room needs a manager ("check in anyway") or housekeeping marks it clean. *Deposit & first postings* takes an advance (906) or another payment in the same step. The guest folio opens at check-in (or earlier with *Open folio (advance)*).
+- **Check-out**: folio balance must be zero (take payment, or refund a credit with 999). Before the departure date it is an early check-out: the unused nights are released. The folio closes and the rooms become dirty.
+
+**Folio** (`/folios/:id`). Charges left (debit), payments and credits right (credit), totals and balance. *Post charges* / *Take payment* use one code field (type the code or part of the name):
+
+- A charge code adds its taxes itself: discount (907) first, service charge 303 (10%) on the net, then sales tax on net + service charge. 101 Room Charge = room + 10% SC + 16% tax, the same as the booking estimate. F&B codes (201–207) need an outlet.
+- There is no Reverse button. Type the reversal code (199 Room, 299 F&B, 399 Tax & Service Charge, 499 Services, 599 Other, 699 Events, 999 Payment / Refund), pick the posting, a reason and the manager PIN. Nothing is deleted: a minus line goes to the same GL, and the linked discount, service charge and tax reverse in the same ratio.
+
+**House accounts** (`/house-accounts`): non-guest accounts (walk-in restaurant sale, event deposit). They close when the balance is zero.
+
+**Charge codes & outlets** (`/charge-codes`): the code master (group, type, taxes, outlet needed, reversal code, GL, active) and outlets per hotel. Editing needs `chargecodes.edit` (admin).
+
+**Night audit** (`/night-audit`): stops while guests due out are still in house; pending arrivals can be marked no-show; posts tonight's 101 room charge (+ SC + tax) to every in-house room; moves the business date one day forward.
+
+New tables: `charge_codes`, `outlets`, `folios`, `folio_lines`, `migrations`. On start the API adds the default codes and outlets to every hotel that has none, gives existing users the new rights of their role, and opens a folio (with the past room nights) for guests who are already in house. An existing database is upgraded in place; **Reset demo data** gives fresh demo data with arrivals and departures for today.
