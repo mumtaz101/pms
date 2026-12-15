@@ -53,7 +53,7 @@ Needs **Visual Studio 2026** (Community is fine) with the **ASP.NET and web deve
 1. Open `backend/Pms.sln` in Visual Studio.
 2. Press **F5** (profile `Pms.Api`). The API starts on **http://localhost:4000**, creates the database `pms` in LocalDB, creates the tables and loads demo data. The browser opens `/api/health` and shows `{"ok":true}`.
 3. In a terminal: `cd frontend`, then `npm install` and `npm run dev`. Open **http://localhost:3000** and sign in as `admin@demohotel.pk` / `demo123`.
-4. Check the API: `node backend/scripts/smoke.mjs` (57 end-to-end checks; the API must be running). `SMOKE_AUDIT=1` also runs a real night audit on the 2nd hotel, which moves its business date one day forward.
+4. Check the API: `node backend/scripts/smoke.mjs` (56 end-to-end checks; the API must be running). `SMOKE_AUDIT=1` adds a 57th check that runs a real night audit on the 2nd hotel, which moves its business date one day forward.
 
 The connection string is in `backend/Pms.Api/appsettings.json` (`ConnectionStrings:Pms`). The default is LocalDB:
 
