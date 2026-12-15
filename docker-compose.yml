@@ -2,20 +2,25 @@
 # Run:  cp .env.example .env   (then change the passwords)
 #       docker compose up -d --build
 # Open: http://<server-ip>:3000
+# SQL Server needs an x64 server with at least 2 GB RAM.
 services:
   db:
-    image: postgres:16-alpine
+    image: mcr.microsoft.com/mssql/server:2022-latest
     restart: unless-stopped
     environment:
-      POSTGRES_USER: pms
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-pms}
-      POSTGRES_DB: pms
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: ${MSSQL_PID:-Express}
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:-Pms_Dev_Passw0rd!}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mssqldata:/var/opt/mssql
+    # Uncomment to reach the database from SSMS / Azure Data Studio on this machine (localhost,1433)
+    # ports: ["1433:1433"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pms"]
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
       interval: 5s
-      retries: 20
+      timeout: 5s
+      retries: 30
+      start_period: 20s
 
   backend:
     build: ./backend
@@ -24,7 +29,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://pms:${DB_PASSWORD:-pms}@db:5432/pms
+      ConnectionStrings__Pms: "Server=db,1433;Database=pms;User Id=sa;Password=${DB_PASSWORD:-Pms_Dev_Passw0rd!};TrustServerCertificate=True"
       JWT_SECRET: ${JWT_SECRET:-change-me-please}
       SEED: ${SEED:-true}
       CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:3000}
@@ -42,4 +47,4 @@ services:
       - "${WEB_PORT:-3000}:3000"
 
 volumes:
-  pgdata:
+  mssqldata:

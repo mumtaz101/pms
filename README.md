@@ -5,8 +5,8 @@ The first working module of the hotel PMS. It covers sign-in with per-property r
 | Part | Tech | Folder |
 |---|---|---|
 | Web app | Next.js 16 / React 19 | `frontend/` |
-| API | NestJS 11 (Node 22) | `backend/` |
-| Database | PostgreSQL 16 | created by `backend/src/db/schema.sql` |
+| API | ASP.NET Core, .NET 10 LTS (C#, Dapper) | `backend/Pms.sln` → `backend/Pms.Api/` |
+| Database | SQL Server 2022 (Express, Developer, LocalDB or Azure SQL) | created by `backend/Pms.Api/Db/schema.sql` |
 | Deploy | Docker Compose | `docker-compose.yml` |
 
 ## Run it (server or laptop with Docker)
@@ -15,6 +15,9 @@ The first working module of the hotel PMS. It covers sign-in with per-property r
 cp .env.example .env        # then change DB_PASSWORD and JWT_SECRET
 docker compose up -d --build
 ```
+
+SQL Server runs in Docker on x64 machines only (not ARM / Raspberry Pi) and needs at least 2 GB RAM.
+`DB_PASSWORD` must be a strong password (8+ characters, upper + lower case, digit, symbol), or SQL Server will not start.
 
 Open **http://SERVER-IP:3000**. The first start creates the tables and loads demo data:
 two hotels (Demo Hotel Lahore, Demo Hotel Islamabad), rooms, rate plans and about 2 months of bookings around today's date.
@@ -34,26 +37,42 @@ Useful commands:
 
 ```bash
 docker compose logs -f backend          # API logs
-docker compose down                     # stop (data is kept in the pgdata volume)
+docker compose down                     # stop (data is kept in the mssqldata volume)
 docker compose down -v                  # stop AND delete the database
 ```
 
-## Run without Docker (development)
+## Run on Windows with Visual Studio (development)
 
-Needs Node 22 and a PostgreSQL database `pms` (user `pms`, password `pms`) on localhost.
+Needs **Visual Studio 2026** (Community is fine) with the **ASP.NET and web development** workload. It brings the .NET 10 SDK and SQL Server **LocalDB**. You also need **Node.js 22** for the web app.
 
-```bash
-cd backend  && npm install && npm run dev        # API on :4000, creates tables + demo data
-cd frontend && npm install && npm run dev        # web on :3000, forwards /api to :4000
-cd backend  && node scripts/smoke.mjs            # 20 end-to-end API checks
-npm run seed -- --reset                          # (in backend, after build) wipe and reload demo data
+1. Open `backend/Pms.sln` in Visual Studio.
+2. Press **F5** (profile `Pms.Api`). The API starts on **http://localhost:4000**, creates the database `pms` in LocalDB, creates the tables and loads demo data. The browser opens `/api/health` and shows `{"ok":true}`.
+3. In a terminal: `cd frontend`, then `npm install` and `npm run dev`. Open **http://localhost:3000** and sign in as `admin@demohotel.pk` / `demo123`.
+4. Check the API: `node backend/scripts/smoke.mjs` (20 end-to-end checks; the API must be running).
+
+The connection string is in `backend/Pms.Api/appsettings.json` (`ConnectionStrings:Pms`). The default is LocalDB:
+
 ```
+Server=(localdb)\MSSQLLocalDB;Database=pms;Trusted_Connection=True;TrustServerCertificate=True
+```
+
+For SQL Server Express or a full SQL Server instead, change it, for example
+`Server=.\SQLEXPRESS;Database=pms;Trusted_Connection=True;TrustServerCertificate=True`, or with a SQL login
+`Server=localhost,1433;Database=pms;User Id=sa;Password=...;TrustServerCertificate=True`.
+The database is created on first start if the login is allowed to create databases; otherwise create an empty database `pms` first.
+You can look at the tables in SQL Server Object Explorer (View menu) or SSMS.
+
+To wipe the database and reload demo data: choose the **Reset demo data** profile next to the green Run button and press F5 (or `dotnet run --project backend/Pms.Api -- --reset-demo`). It drops all PMS tables, recreates them, loads demo data and exits.
+
+Settings (in `appsettings.json` or as environment variables): `ConnectionStrings:Pms` (env `ConnectionStrings__Pms`), `JWT_SECRET`, `SEED` (`false` = no demo data), `SEED_BUSINESS_DATE`, `CORS_ORIGIN`.
+
+Without Visual Studio (any OS with the .NET 10 SDK): `dotnet run --project backend/Pms.Api` does the same as F5.
 
 ## How it works
 
 **Multi-property.** Every table has `property_id`. All API routes are `/api/p/:propertyId/...`, and the API checks on every call that the user has that property.
 
-**Rights (RBAC).** A user's rights are stored per property as a list of option-wise permissions (`user_properties.permissions`). Roles (Admin, Duty Manager, Reservations, Front Office) are presets that fill this list. A menu item without the right shows grey and says "No access". The list of rights is in `backend/src/auth/permissions.ts`.
+**Rights (RBAC).** A user's rights are stored per property as a list of option-wise permissions (`user_properties.permissions`). Roles (Admin, Duty Manager, Reservations, Front Office) are presets that fill this list. A menu item without the right shows grey and says "No access". The list of rights is in `backend/Pms.Api/Auth/Auth.cs` (`Permissions`).
 
 **Availability.** Per room type and night: active rooms − out of order − booked (tentative, confirmed, in house, checked out). Overbooking shows red with a negative number.
 
@@ -65,7 +84,7 @@ npm run seed -- --reset                          # (in backend, after build) wip
 
 **Cancel.** The types are free, late (1st night fee) and no-show (1st night fee, only on or after arrival). The fee can be waived. A reason is required.
 
-**Safety.** Bookings are saved one at a time per property (a database lock), so two users cannot sell the last room twice. A room cannot be double-booked or booked while out of order. Every create, change, cancel and room move goes into `audit_log` and shows as History on the booking.
+**Safety.** Bookings are saved one at a time per property (a SQL Server application lock, `sp_getapplock`), so two users cannot sell the last room twice. A room cannot be double-booked or booked while out of order. Every create, change, cancel and room move goes into `audit_log` and shows as History on the booking.
 
 ## Screens
 
