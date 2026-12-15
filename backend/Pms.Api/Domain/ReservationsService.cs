@@ -134,7 +134,7 @@ public partial class ReservationsService(Db.Db db)
             Dates.Round2(roomTotal + service + tax), from, to, issues, issues.Count == 0);
     }
 
-    record Guest(string name, string? phone, string? email, string? company, string source, string? notes);
+    record Guest(string name, string? phone, string? email, string? company, string source, string? notes, string? id_no, string? vip);
 
     static Guest ReadGuest(JsonObject? b)
     {
@@ -144,7 +144,10 @@ public partial class ReservationsService(Db.Db db)
         if (email is not null && !EmailRe().IsMatch(email)) throw ApiException.BadRequest("Email looks wrong");
         var src = b.Str("source");
         var source = src is not null && Sources.Contains(src) ? src : "Direct";
-        return new Guest(name, b.Truthy("phone") ? b.Str("phone")!.Trim() : null, email, b.StrOrNull("company"), source, b.StrOrNull("notes"));
+        var vip = b.Str("vip") is "VIP-1" or "VIP-2" or "VIP-3" ? b.Str("vip") : null;
+        var idNo = b.Truthy("id_no") ? b.Str("id_no")!.Trim() : null;
+        if (idNo is { Length: > 60 }) throw ApiException.BadRequest("ID / passport number is too long");
+        return new Guest(name, b.Truthy("phone") ? b.Str("phone")!.Trim() : null, email, b.StrOrNull("company"), source, b.StrOrNull("notes"), idNo, vip);
     }
 
     static void CheckIssues(Quote q, bool @override, Access access)
@@ -186,12 +189,12 @@ public partial class ReservationsService(Db.Db db)
             CheckIssues(q, b.Truthy("override"), access);
             var no = await c.Scalar<int>("UPDATE properties SET next_res_no = next_res_no + 1 OUTPUT DELETED.next_res_no WHERE id = @pid", new { pid });
             var res = (await c.One(
-                @"INSERT INTO reservations (property_id, res_no, status, guest_name, phone, email, company, source, notes, arrival, departure,
+                @"INSERT INTO reservations (property_id, res_no, status, guest_name, phone, email, company, source, notes, id_no, vip, arrival, departure,
                                             room_total, service_total, tax_total, grand_total, created_by)
                   OUTPUT INSERTED.*
-                  VALUES (@pid, @resNo, @status, @name, @phone, @email, @company, @source, @notes, @arrival, @departure,
+                  VALUES (@pid, @resNo, @status, @name, @phone, @email, @company, @source, @notes, @id_no, @vip, @arrival, @departure,
                           @room_total, @service, @tax, @grand_total, @uid)",
-                new { pid, resNo = "R-" + no, status, g.name, g.phone, g.email, g.company, g.source, g.notes, q.arrival, q.departure,
+                new { pid, resNo = "R-" + no, status, g.name, g.phone, g.email, g.company, g.source, g.notes, g.id_no, g.vip, q.arrival, q.departure,
                     q.room_total, q.service, q.tax, q.grand_total, uid = user.Id }))!;
             await SaveLines(c, pid, res.Int("id"), q.lines);
             await Audit(c, pid, user.Id, res.Int("id"), "create", new { status, total = q.grand_total, overridden = q.issues.Select(i => i.msg) });
@@ -218,11 +221,11 @@ public partial class ReservationsService(Db.Db db)
             if (curStatus != "in_house" && want is "tentative" or "confirmed") status = want;
             var res = (await c.One(
                 @"UPDATE reservations SET status = @status, guest_name = @name, phone = @phone, email = @email, company = @company, source = @source,
-                         notes = @notes, arrival = @arrival, departure = @departure, room_total = @room_total, service_total = @service,
+                         notes = @notes, id_no = @id_no, vip = @vip, arrival = @arrival, departure = @departure, room_total = @room_total, service_total = @service,
                          tax_total = @tax, grand_total = @grand_total, updated_at = SYSUTCDATETIME()
                   OUTPUT INSERTED.*
                   WHERE id = @id AND property_id = @pid",
-                new { id, pid, status, g.name, g.phone, g.email, g.company, g.source, g.notes, q.arrival, q.departure,
+                new { id, pid, status, g.name, g.phone, g.email, g.company, g.source, g.notes, g.id_no, g.vip, q.arrival, q.departure,
                     q.room_total, q.service, q.tax, q.grand_total }))!;
             await c.Exec("DELETE FROM reservation_rooms WHERE reservation_id = @id", new { id });
             await SaveLines(c, pid, id, q.lines);
@@ -305,21 +308,30 @@ public partial class ReservationsService(Db.Db db)
         if (F("q") is string q)
         {
             args.Add("q", "%" + q + "%");
-            where.Add("(re.guest_name LIKE @q OR re.res_no LIKE @q OR re.phone LIKE @q OR re.company LIKE @q)");
+            where.Add("(re.guest_name LIKE @q OR re.res_no LIKE @q OR re.phone LIKE @q OR re.company LIKE @q OR re.id_no LIKE @q)");
         }
         if (F("status") is string s) { args.Add("statuses", s.Split(',')); where.Add("re.status IN @statuses"); }
         if (Dates.IsIso(F("from"))) { args.Add("from", F("from")); where.Add("re.departure > @from"); }
         if (Dates.IsIso(F("to"))) { args.Add("to", F("to")); where.Add("re.arrival <= @to"); }
         if (Dates.IsIso(F("arrival"))) { args.Add("arrival", F("arrival")); where.Add("re.arrival = @arrival"); }
         return db.Q(
-            $@"SELECT TOP 300 re.id, re.res_no, re.status, re.guest_name, re.phone, re.company, re.source, re.arrival, re.departure, re.grand_total,
+            $@"SELECT TOP 300 re.id, re.res_no, re.status, re.guest_name, re.phone, re.email, re.company, re.source, re.notes, re.id_no, re.vip,
+                      re.arrival, re.departure, re.room_total, re.grand_total, re.cancel_fee,
+                      (SELECT SUM(rr.adults) FROM reservation_rooms rr WHERE rr.reservation_id = re.id AND rr.status = re_line_status.s) AS adults,
+                      (SELECT SUM(rr.children) FROM reservation_rooms rr WHERE rr.reservation_id = re.id AND rr.status = re_line_status.s) AS children,
+                      (SELECT STRING_AGG(x.code, ', ') FROM (SELECT DISTINCT rp.code FROM reservation_rooms rr JOIN rate_plans rp ON rp.id = rr.rate_plan_id
+                         WHERE rr.reservation_id = re.id) x) AS plans,
+                      (SELECT STRING_AGG(x.meal_plan, ', ') FROM (SELECT DISTINCT rp.meal_plan FROM reservation_rooms rr JOIN rate_plans rp ON rp.id = rr.rate_plan_id
+                         WHERE rr.reservation_id = re.id) x) AS meal_plans,
                       DATEDIFF(day, re.arrival, re.departure) AS nights,
                       (SELECT COUNT(*) FROM reservation_rooms rr WHERE rr.reservation_id = re.id AND rr.status = 'active') AS rooms,
                       (SELECT STRING_AGG(x.code, ', ') FROM (SELECT DISTINCT rt.code FROM reservation_rooms rr JOIN room_types rt ON rt.id = rr.room_type_id
                          WHERE rr.reservation_id = re.id) x) AS types,
                       (SELECT STRING_AGG(r.number, ', ') WITHIN GROUP (ORDER BY r.number) FROM reservation_rooms rr JOIN rooms r ON r.id = rr.room_id
                          WHERE rr.reservation_id = re.id) AS room_numbers
-                 FROM reservations re WHERE {string.Join(" AND ", where)}
+                 FROM reservations re
+                 CROSS APPLY (SELECT CASE WHEN re.status IN ('cancelled', 'no_show') THEN 'cancelled' ELSE 'active' END AS s) re_line_status
+                WHERE {string.Join(" AND ", where)}
                 ORDER BY re.arrival, re.id", args);
     }
 

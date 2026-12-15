@@ -221,3 +221,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'audit_entity')
   CREATE INDEX audit_entity ON dbo.audit_log (entity, entity_id);
 GO
+
+-- v2 (UI redesign): guest ID / passport number and VIP tier on the reservation.
+IF COL_LENGTH('dbo.reservations', 'id_no') IS NULL ALTER TABLE dbo.reservations ADD id_no NVARCHAR(60) NULL;
+GO
+IF COL_LENGTH('dbo.reservations', 'vip') IS NULL ALTER TABLE dbo.reservations ADD vip NVARCHAR(20) NULL;
+GO

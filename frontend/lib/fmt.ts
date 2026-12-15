@@ -20,3 +20,12 @@ export const STATUS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: 'Cancelled', cls: 'cx' },
   no_show: { label: 'No-show', cls: 'cx' },
 };
+
+/** Mockup money format: "Rs. 24,500". */
+export const rs = (n: number | null | undefined) => 'Rs. ' + Math.round(Number(n || 0)).toLocaleString('en-US');
+/** 15-Dec-2026 */
+export const dmy = (iso: string) => (iso ? `${String(d(iso).getUTCDate()).padStart(2, '0')}-${MON[d(iso).getUTCMonth()]}-${d(iso).getUTCFullYear()}` : '');
+/** API status -> mockup label (IN-HOUSE, CONFIRMED, ...). */
+export const ST_LABEL: Record<string, string> = {
+  tentative: 'TENTATIVE', confirmed: 'CONFIRMED', in_house: 'IN-HOUSE', checked_out: 'CHECKED-OUT', cancelled: 'CANCELLED', no_show: 'NO-SHOW',
+};

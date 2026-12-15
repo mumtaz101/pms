@@ -1,12 +1,14 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { addDays, dow, fd, fdy, isWE, pk, STATUS } from '@/lib/fmt';
 import { toast } from '@/lib/toast';
 import { Modal } from '@/components/Modal';
 import { QuoteBox } from '@/components/QuoteBox';
+import { onDataChanged, openBooking } from '@/lib/events';
+import { PageHead } from '@/components/ui';
 
 interface Grid {
   days: string[];
@@ -26,7 +28,6 @@ const heat = (av: number, tot: number) => {
 
 export default function AvailabilityPage() {
   const { pid, property, can } = useSession();
-  const router = useRouter();
   const bd = property!.business_date;
   const [from, setFrom] = useState(bd);
   const [span, setSpan] = useState(14);
@@ -57,6 +58,7 @@ export default function AvailabilityPage() {
     } catch (e: any) { setErr(e.message); }
   }, [pid, from, span, view]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => onDataChanged(load), [load]);
 
   const types = useMemo(() => (grid ? grid.types.filter((t) => !typeF || t.id === typeF) : []), [grid, typeF]);
   const days = grid?.days || [];
@@ -193,13 +195,12 @@ export default function AvailabilityPage() {
 
   const book = () => {
     if (!range || !selType) return;
-    const p = new URLSearchParams({ type: String(selType), plan: String(planId), arr: range.a, dep: range.b });
-    if (selRoom) p.set('room', String(selRoom.id));
-    router.push('/reservations/new?' + p.toString());
+    openBooking({ prefill: { room_type_id: selType, rate_plan_id: planId, arrival: range.a, departure: range.b, room_id: selRoom?.id || null } });
   };
 
   return (
-    <>
+    <div className="space-y-3">
+      <PageHead title="Rates & Restrictions" sub="Availability by category or room, date-wise rates, stop-sell / CTA / CTD / min stay, room moves and out-of-order blocks." />
       <div className="bar" role="toolbar" aria-label="Availability filters">
         <div className="grp">
           <button className="btn" onClick={() => setFrom(addDays(from, -span))} aria-label="Previous period">◀</button>
@@ -282,7 +283,7 @@ export default function AvailabilityPage() {
                 <dl className="kv"><dt>Room</dt><dd>{tape?.rooms.find((r) => r.id === panel.block.room_id)?.number}</dd>
                   <dt>From</dt><dd>{fdy(panel.block.start_date)}</dd><dt>Until</dt><dd>{fdy(panel.block.end_date)}</dd><dt>Reason</dt><dd>{panel.block.reason}</dd></dl>
                 {can('rooms.outoforder') && <button className="btn" onClick={async () => {
-                  try { await api(`/p/${pid}/room-blocks/${panel.block.id}`, { method: 'DELETE' }); toast('Room back in order'); setPanel({ k: 'day', day: bd }); load(); } catch (e: any) { toast(e.message); }
+                  try { await api(`/p/${pid}/room-blocks/${panel.block.id}`, { method: 'DELETE' }); toast('Room back in order', 'success'); setPanel({ k: 'day', day: bd }); load(); } catch (e: any) { toast(e.message, 'warn'); }
                 }}>Put back in order</button>}
               </div>
             </div>
@@ -290,7 +291,7 @@ export default function AvailabilityPage() {
         </div>
       </div>
       {edit && range && sel && grid && <RestrictionsModal pid={pid} grid={grid} typeId={sel.key} planId={planId} a={range.a} last={addDays(range.b, -1)} close={(changed) => { setEdit(false); if (changed) load(); }} />}
-    </>
+    </div>
   );
 }
 
@@ -317,7 +318,6 @@ function DayPanel({ day, grid, types, tape }: { day: string; grid: Grid; types: 
 }
 
 function StayPanel({ pid, stay, tape, canMove, done }: { pid: number; stay: any; tape: Tape; canMove: boolean; done: () => void }) {
-  const router = useRouter();
   const [to, setTo] = useState(0);
   const free = tape.rooms.filter((r) => r.room_type_id === stay.room_type_id && r.id !== stay.room_id &&
     !tape.stays.some((s) => s.room_id === r.id && s.arrival < stay.departure && stay.arrival < s.departure) &&
@@ -339,11 +339,11 @@ function StayPanel({ pid, stay, tape, canMove, done }: { pid: number; stay: any;
           <select className="inp" value={to} onChange={(e) => setTo(Number(e.target.value))} aria-label="Move to room">
             <option value={0}>Move to room…</option>{free.map((r) => <option key={r.id} value={r.id}>{r.number}</option>)}</select>
           <button className="btn" disabled={!to} onClick={async () => {
-            try { await api(`/p/${pid}/reservations/${stay.reservation_id}/rooms/${stay.line_id}`, { method: 'PATCH', body: { room_id: to } }); toast('Room moved'); done(); }
-            catch (e: any) { toast(e.message); }
+            try { await api(`/p/${pid}/reservations/${stay.reservation_id}/rooms/${stay.line_id}`, { method: 'PATCH', body: { room_id: to } }); toast('Room moved', 'success'); done(); }
+            catch (e: any) { toast(e.message, 'warn'); }
           }}>Move</button>
         </div>}
-        <button className="btn pri" onClick={() => router.push(`/reservations/${stay.reservation_id}`)}>Open reservation</button>
+        <Link className="btn pri" href={`/reservations/${stay.reservation_id}`}>Open reservation</Link>
       </div>
     </div>
   );
@@ -359,7 +359,7 @@ function OooButton({ pid, room, a, b, done }: { pid: number; room: any; a: strin
       {open && <Modal title={`Room ${room.number} out of order`} onClose={() => setOpen(false)} foot={<>
         <button className="btn" onClick={() => setOpen(false)}>Close</button>
         <button className="btn pri" onClick={async () => {
-          try { await api(`/p/${pid}/room-blocks`, { method: 'POST', body: { room_id: room.id, start_date: a, end_date: b, reason } }); toast('Room set out of order'); setOpen(false); done(); }
+          try { await api(`/p/${pid}/room-blocks`, { method: 'POST', body: { room_id: room.id, start_date: a, end_date: b, reason } }); toast('Room set out of order', 'success'); setOpen(false); done(); }
           catch (e: any) { setErr(e.message); }
         }}>Save</button></>}>
         <label>From<input className="inp" value={fdy(a)} readOnly /></label>
@@ -388,7 +388,7 @@ function RestrictionsModal({ pid, grid, typeId, planId, a, last, close }: { pid:
       if (rx.stop_sell !== undefined || rx.cta !== undefined || rx.ctd !== undefined || rx.min_stay !== undefined)
         await api(`/p/${pid}/availability/restrictions`, { method: 'PUT', body: rx });
       if (rate !== '') await api(`/p/${pid}/availability/rates`, { method: 'PUT', body: { room_type_ids: types, from, to, rate_plan_id: plan, amount: rate === 'base' ? null : Number(rate) } });
-      toast('Saved'); close(true);
+      toast('Rates & restrictions saved', 'success'); close(true);
     } catch (e: any) { setErr(e.message); }
   };
   const Tri = ({ label, v, set }: { label: string; v: string; set: (s: string) => void }) => (
